@@ -2,12 +2,17 @@
 import { request } from './client.js';
 
 export const realApi = {
-  // ---- Oturum (ekranları 1. satırdaki ekip arkadaşında; burada yalnızca çağrılar) ----
+  // ---- Oturum ve hesap (İG-01 – İG-03, İG-15) ----
   register: (data) => request('/auth/register', { method: 'POST', body: data }),
   login: (email, password) => request('/auth/login', { method: 'POST', body: { email, password } }),
   logout: () => request('/auth/logout', { method: 'POST' }),
   me: () => request('/me'),
-  deleteAccount: () => request('/me', { method: 'DELETE' }),
+  updateMe: (changes) => request('/me', { method: 'PATCH', body: changes }),
+  getDataSummary: () => request('/me/data-summary'),
+  // Gardırop, fotoğraf, kombin ve geri bildirimleri siler; hesap kalır.
+  deleteMyData: () => request('/me/data', { method: 'DELETE' }),
+  // Hesabı ve tüm verileri siler; şifre onayı istenir.
+  deleteAccount: (password) => request('/me', { method: 'DELETE', body: { password } }),
 
   // ---- Gardırop (İG-04 – İG-07) ----
   listClothes: (category) => request('/clothes', { query: { category } }),
