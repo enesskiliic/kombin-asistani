@@ -1,0 +1,9 @@
+# Yalnızca kod repoda; raporlar ve görseller dışarıda
+*.docx
+*.jpeg
+*.jpg
+*.png
+node_modules
+dist
+.env
+.env.local
