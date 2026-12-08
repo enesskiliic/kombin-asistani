@@ -1,7 +1,7 @@
 // Sahte (mock) API: backend hazır olana kadar arayüzün uçtan uca çalışması için.
 // realApi ile aynı fonksiyon imzalarını ve aynı yanıt biçimlerini kullanır
 // (bkz. API_SOZLESMESI.md). Veriler tarayıcının localStorage'ında tutulur.
-// Not: parola kontrolü YAPILMAZ; yalnızca geliştirme/demo içindir.
+// Parolalar SHA-256 özetiyle saklanır (yalnızca demo; gerçek sunucu bcrypt kullanır, GG-01).
 
 import { ApiError, tokenStore } from '../client.js';
 import {
@@ -35,7 +35,14 @@ function currentUser(db) {
   if (!user) throw new ApiError('Oturumunuzun süresi doldu, lütfen tekrar giriş yapın.', { status: 401 });
   return user;
 }
-const publicUser = ({ token, ...u }) => u;
+const publicUser = ({ token, password_hash, failed_logins, ...u }) => u;
+
+const MAX_FAILED_LOGINS = 5; // GG-08
+
+async function hashPassword(text) {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
+}
 
 // Onay bekleyen yüklemeler (yalnızca bellekte; onaylanmazsa kaybolur)
 const pendingPhotos = new Map();
@@ -135,47 +142,103 @@ function generateOutfits(clothes, ctx, feedback) {
 
 // ---------------- API ----------------
 export const mockApi = {
-  async register({ email, name, kvkk_consent, style_prefs = [], color_prefs = [] }) {
+  async register({ email, password, name, kvkk_consent, kvkk_version, photo_training_consent = false, style_prefs = [], color_prefs = [] }) {
     await delay(400);
-    if (!kvkk_consent) throw new ApiError('KVKK aydınlatma metnini onaylamanız gerekiyor.', { status: 400 });
+    if (!kvkk_consent) {
+      throw new ApiError('KVKK aydınlatma metni onaylanmadan ve açık rıza verilmeden hesap oluşturulamaz.', { status: 400 });
+    }
     const db = loadDb();
-    if (db.users.some((u) => u.email === email)) throw new ApiError('Bu e-posta ile kayıtlı bir hesap var.', { status: 409 });
+    const normalized = email.trim().toLowerCase();
+    if (db.users.some((u) => u.email === normalized)) {
+      throw new ApiError('Bu e-posta adresiyle kayıtlı bir hesap zaten var.', { status: 409 });
+    }
     const user = {
-      id: uid(), email, name: name || email.split('@')[0], style_prefs, color_prefs,
-      kvkk_consent_at: new Date().toISOString(), token: uid(),
+      id: uid(), email: normalized, name: name?.trim() || normalized.split('@')[0],
+      password_hash: await hashPassword(password), failed_logins: 0,
+      style_prefs, color_prefs,
+      kvkk_consent_at: new Date().toISOString(), kvkk_version, photo_training_consent: Boolean(photo_training_consent),
+      token: uid(),
     };
     db.users.push(user);
     saveDb(db);
     return { token: user.token, user: publicUser(user) };
   },
 
-  async login(email) {
+  async login(email, password) {
     await delay(400);
     const db = loadDb();
-    let user = db.users.find((u) => u.email === email);
-    if (!user) {
-      // Demo kolaylığı: hesap yoksa otomatik oluşturulur
-      user = { id: uid(), email, name: email.split('@')[0], style_prefs: [], color_prefs: [], kvkk_consent_at: new Date().toISOString() };
-      db.users.push(user);
+    const user = db.users.find((u) => u.email === email.trim().toLowerCase());
+    if (user && user.failed_logins >= MAX_FAILED_LOGINS) {
+      throw new ApiError('Çok fazla başarısız deneme yapıldı. Lütfen daha sonra tekrar deneyin.', { status: 429 });
     }
+    if (!user || user.password_hash !== (await hashPassword(password))) {
+      if (user) {
+        user.failed_logins += 1;
+        saveDb(db);
+      }
+      throw new ApiError('E-posta adresi veya şifre hatalı.', { status: 401 });
+    }
+    user.failed_logins = 0;
     user.token = uid();
     saveDb(db);
     return { token: user.token, user: publicUser(user) };
   },
 
   async logout() {
+    await delay(200);
+    const db = loadDb();
+    const user = db.users.find((u) => u.token && u.token === tokenStore.get());
+    if (user) {
+      delete user.token;
+      saveDb(db);
+    }
     return null;
   },
 
   async me() {
-    await delay(100);
+    await delay(300);
     return publicUser(currentUser(loadDb()));
   },
 
-  async deleteAccount() {
+  async updateMe(changes) {
+    await delay(300);
+    const db = loadDb();
+    const user = currentUser(db);
+    ['name', 'style_prefs', 'color_prefs'].forEach((k) => k in changes && (user[k] = changes[k]));
+    if ('photo_training_consent' in changes) user.photo_training_consent = Boolean(changes.photo_training_consent);
+    saveDb(db);
+    return publicUser(user);
+  },
+
+  async getDataSummary() {
+    await delay(300);
+    const db = loadDb();
+    const user = currentUser(db);
+    const outfits = db.outfits.filter((o) => o.user_id === user.id);
+    return {
+      clothes: db.clothes.filter((c) => c.user_id === user.id).length,
+      outfits: outfits.length,
+      feedback: outfits.filter((o) => o.liked !== null).length,
+    };
+  },
+
+  async deleteMyData() {
     await delay(400);
     const db = loadDb();
     const user = currentUser(db);
+    db.clothes = db.clothes.filter((c) => c.user_id !== user.id);
+    db.outfits = db.outfits.filter((o) => o.user_id !== user.id);
+    saveDb(db);
+    return { clothes: 0, outfits: 0, feedback: 0 };
+  },
+
+  async deleteAccount(password) {
+    await delay(400);
+    const db = loadDb();
+    const user = currentUser(db);
+    if (user.password_hash !== (await hashPassword(password))) {
+      throw new ApiError('Şifre hatalı. Hesap silinmedi.', { status: 403 });
+    }
     db.users = db.users.filter((u) => u.id !== user.id);
     db.clothes = db.clothes.filter((c) => c.user_id !== user.id);
     db.outfits = db.outfits.filter((o) => o.user_id !== user.id);

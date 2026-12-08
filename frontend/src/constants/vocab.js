@@ -89,3 +89,16 @@ export const UPLOAD_RULES = {
   acceptedTypes: ['image/jpeg', 'image/png', 'image/webp'],
   maxFilesPerBatch: 10,
 };
+
+// Kayıtta alınan stil tercihleri (İG-02). Renk tercihleri için COLORS kullanılır.
+export const STYLES = [
+  { value: 'gunluk', label: 'Günlük', description: 'Rahat, her gün giyilebilir' },
+  { value: 'klasik', label: 'Klasik', description: 'Sade, zamansız parçalar' },
+  { value: 'spor', label: 'Spor', description: 'Hareketli, konforlu' },
+  { value: 'sik', label: 'Şık', description: 'Özel gün ve davetler' },
+  { value: 'minimal', label: 'Minimal', description: 'Az parça, nötr tonlar' },
+  { value: 'sokak', label: 'Sokak Stili', description: 'Bol kesim, iddialı' },
+  { value: 'bohem', label: 'Bohem', description: 'Desenli, salaş' },
+];
+const STYLE_MAP = byValue(STYLES);
+export const styleLabel = (v) => STYLE_MAP[v]?.label ?? v;

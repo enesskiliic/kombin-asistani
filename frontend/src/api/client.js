@@ -80,7 +80,7 @@ export async function request(path, { method = 'GET', body, query, signal } = {}
   const data = await res.json().catch(() => null);
 
   if (!res.ok) {
-    if (res.status === 401 && unauthorizedHandler) unauthorizedHandler();
+    if (res.status === 401 && unauthorizedHandler && !path.startsWith('/auth/')) unauthorizedHandler();
     // Beklenen hata gövdesi: { "error": "kod", "message": "Türkçe açıklama", ...ek alanlar }
     const message = data?.message || data?.detail || DEFAULT_MESSAGES[res.status] || DEFAULT_MESSAGES[500];
     throw new ApiError(typeof message === 'string' ? message : DEFAULT_MESSAGES[res.status] || DEFAULT_MESSAGES[500], {
