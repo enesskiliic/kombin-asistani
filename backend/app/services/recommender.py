@@ -1,7 +1,32 @@
-"""Kural tabanlı kombin önerisi."""
+"""Kural tabanlı ve Gemini destekli kombin önerisi."""
+import importlib.util
+import logging
+import sys
 from itertools import product
+from pathlib import Path
 
+log = logging.getLogger(__name__)
 NEUTRAL = {"siyah", "beyaz", "gri", "lacivert", "bej"}
+
+ROOT_DIR = Path(__file__).resolve().parents[3]
+ML_DIR = ROOT_DIR / "ml"
+if ML_DIR.exists() and str(ML_DIR) not in sys.path:
+    sys.path.insert(0, str(ML_DIR))
+
+
+def _load_ml_recommend_outfits():
+    ml_file = ML_DIR / "recommender.py"
+    if not ml_file.exists():
+        return None
+    spec = importlib.util.spec_from_file_location("ml_recommender", ml_file)
+    if spec is None or spec.loader is None:
+        return None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return getattr(module, "recommend_outfits", None)
+
+
+_ml_recommend_outfits = _load_ml_recommend_outfits()
 
 
 def recommend(items: list[dict], prefs: dict, history: list[dict], context: dict) -> list[dict]:
@@ -34,5 +59,39 @@ def recommend(items: list[dict], prefs: dict, history: list[dict], context: dict
             for combo in combos]
 
 
+def recommend_with_gemini(items: list[dict], prefs: dict, history: list[dict], context: dict) -> list[dict]:
+    if _ml_recommend_outfits is None:
+        return recommend(items, prefs, history, context)
+
+    weather = {
+        "temperature": context["temperature"],
+        "precipitation": context["precipitation"],
+        "condition": "yağışlı" if context["precipitation"] else "açık",
+    }
+    ml_result = _ml_recommend_outfits(
+        clothes=items,
+        weather=weather,
+        event=context["event"],
+        style_prefs=prefs.get("style_prefs") or [],
+        color_prefs=prefs.get("color_prefs") or [],
+    )
+
+    if not isinstance(ml_result, dict) or "outfits" not in ml_result:
+        return recommend(items, prefs, history, context)
+
+    formatted = []
+    for outfit in ml_result["outfits"]:
+        item_ids = [
+            it["id"] if isinstance(it, dict) else it
+            for it in outfit.get("items", [])
+        ]
+        formatted.append({
+            "source": outfit.get("source", "rule"),
+            "item_ids": item_ids,
+            "reason": outfit.get("reason", ""),
+        })
+    return formatted
+
+
 def get_recommender():
-    return recommend
+    return recommend_with_gemini
