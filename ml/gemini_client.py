@@ -25,6 +25,10 @@ Sadece şu JSON formatında yanıt ver, başka açıklama ekleme:
 """
 
 
+# gemini-2.5-flash yeni kullanıcılara kapatıldı; model .env'deki GEMINI_MODEL ile değiştirilebilir.
+DEFAULT_MODEL = "gemini-3.5-flash-lite"
+
+
 def generate_reasons(weather: dict, event: str, style_prefs: list[str], color_prefs: list[str], candidates: list[dict]) -> list[str] | None:
     api_key = os.getenv("GEMINI_API_KEY")
     if not api_key:
@@ -32,7 +36,7 @@ def generate_reasons(weather: dict, event: str, style_prefs: list[str], color_pr
     try:
         client = genai.Client(api_key=api_key)
         prompt = build_prompt(weather, event, style_prefs, color_prefs, candidates)
-        resp = client.models.generate_content(model="gemini-2.5-flash", contents=prompt)
+        resp = client.models.generate_content(model=os.getenv("GEMINI_MODEL", DEFAULT_MODEL), contents=prompt)
         raw = resp.text.strip().removeprefix("```json").removesuffix("```").strip()
         data = json.loads(raw)
         reasons = [item["reason"] for item in sorted(data["reasons"], key=lambda x: x["index"])]

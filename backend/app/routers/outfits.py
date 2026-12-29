@@ -50,7 +50,8 @@ def recommend_outfits(body: RecommendRequest, user=Depends(current_user), db=Dep
             {"style_prefs": user["style_prefs"], "color_prefs": user["color_prefs"]},
             history,
             {"event": body.event.value, "temperature": weather["temperature"],
-             "precipitation": weather["precipitation"]})
+             "precipitation": weather["precipitation"],
+             "condition": weather.get("condition")})
     owned = {i["id"]: i for i in items}
 
     def valid(results):
