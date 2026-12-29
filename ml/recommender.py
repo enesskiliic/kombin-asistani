@@ -14,7 +14,20 @@ def _target_seasons(temp: float) -> set[str]:
     return {"ara", "dort_mevsim", "yaz", "kis"}
 
 
-def _score_combo(items: list[dict], weather: dict, event: str, style_prefs: list[str], color_prefs: list[str]) -> float:
+FORMAL_EVENTS = {"ofis", "ozel_davet"}
+
+
+def _feedback_scores(history: list[dict] | None) -> dict:
+    """Geçmiş geri bildirimlerden parça puanı: beğenilen kombindeki parça +1, beğenilmeyen -1 (İG-12)."""
+    scores: dict = {}
+    for past in history or []:
+        for item_id in past.get("item_ids") or []:
+            scores[item_id] = scores.get(item_id, 0) + past.get("feedback", 0)
+    return scores
+
+
+def _score_combo(items: list[dict], weather: dict, event: str, style_prefs: list[str], color_prefs: list[str],
+                 feedback: dict | None = None) -> float:
     score = 0.0
     temp = weather.get("temperature", 18)
     valid_seasons = _target_seasons(temp)
@@ -32,6 +45,12 @@ def _score_combo(items: list[dict], weather: dict, event: str, style_prefs: list
         score += 1.5
     else:
         score -= 1.0
+
+    if event in FORMAL_EVENTS:
+        score += 1.0 if patterned == 0 else -1.0
+
+    if feedback:
+        score += 1.5 * sum(feedback.get(i.get("id"), 0) for i in items)
 
     has_outer = any(i["category"] == "dis_giyim" for i in items)
     if (temp <= 14 or weather.get("precipitation")) and has_outer:
@@ -57,6 +76,7 @@ def recommend_outfits(
     style_prefs: list[str] | None = None,
     color_prefs: list[str] | None = None,
     limit: int = 3,
+    history: list[dict] | None = None,
 ) -> dict:
     style_prefs = style_prefs or []
     color_prefs = color_prefs or []
@@ -77,10 +97,11 @@ def recommend_outfits(
     needs_outer = weather.get("temperature", 18) <= 14 or weather.get("precipitation", False)
     outer_pool = by_cat["dis_giyim"] if (needs_outer and by_cat["dis_giyim"]) else [None]
 
+    feedback = _feedback_scores(history)
     combos = []
     for top, bottom, shoe, outer in product(by_cat["ust_giyim"], by_cat["alt_giyim"], by_cat["ayakkabi"], outer_pool):
         items = [top, bottom, shoe] + ([outer] if outer else [])
-        score = _score_combo(items, weather, event, style_prefs, color_prefs)
+        score = _score_combo(items, weather, event, style_prefs, color_prefs, feedback)
         combos.append((score, items))
 
     combos.sort(key=lambda x: x[0], reverse=True)

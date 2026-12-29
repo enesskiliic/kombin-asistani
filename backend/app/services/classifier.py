@@ -14,6 +14,7 @@ MODEL_PATH = ML_DIR / "model_category.pt"
 
 
 def predict(image: bytes) -> dict | None:
+    """Tahmini {"predicted": {...}, "confidence": {...}} biçiminde döndürür."""
     if not MODEL_PATH.exists():
         return None
     tmp_path = None
