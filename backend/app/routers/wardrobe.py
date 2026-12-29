@@ -50,10 +50,15 @@ def predict_clothing(photo: UploadFile = File(...), user=Depends(current_user), 
     db.execute("INSERT INTO uploads (id, user_id, photo_key) VALUES (%s, %s, %s)",
                (upload_id, user["id"], key))
     try:
-        predicted = classify(image)
+        result = classify(image) or {}
     except Exception:
-        predicted = None
-    return {"photo_key": key, "photo_url": storage.url(key), "predicted": predicted or {"pattern": "duz", "season": "dort_mevsim"}}
+        result = {}
+    # Sınıflandırıcı {"predicted": {...}, "confidence": {...}} döndürür (API_SOZLESMESI.md)
+    predicted = {"pattern": "duz", "season": "dort_mevsim", **(result.get("predicted") or {})}
+    response = {"photo_key": key, "photo_url": storage.url(key), "predicted": predicted}
+    if result.get("confidence"):
+        response["confidence"] = result["confidence"]
+    return response
 
 
 @router.post("/clothes")

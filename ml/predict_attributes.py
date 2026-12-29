@@ -1,7 +1,7 @@
 import cv2
 import numpy as np
 import torch
-from PIL import Image
+from PIL import Image, ImageOps
 from sklearn.cluster import KMeans
 from torchvision import transforms
 from train_classifier import ClothingCNN
@@ -54,6 +54,16 @@ def extract_pattern(image_path: str) -> tuple[str, float]:
     return "desenli", 0.68
 
 
+def to_model_input(img: Image.Image) -> Image.Image:
+    """Fashion-MNIST'te kıyafet siyah zemin üzerinde açık renklidir. Telefon
+    fotoğraflarında zemin genelde açık olduğundan, kenarları açık görüntüler
+    modele vermeden önce ters çevrilir."""
+    gray = img.convert("L")
+    arr = np.asarray(gray, dtype=np.float32)
+    border = np.concatenate([arr[0], arr[-1], arr[:, 0], arr[:, -1]])
+    return ImageOps.invert(gray) if border.mean() > 127 else gray
+
+
 def predict_clothing(image_path: str, model_path: str = "model_category.pt") -> dict:
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     model = ClothingCNN(len(CATEGORIES)).to(device)
@@ -66,7 +76,7 @@ def predict_clothing(image_path: str, model_path: str = "model_category.pt") -> 
         transforms.ToTensor(),
         transforms.Normalize((0.5,), (0.5,)),
     ])
-    img = Image.open(image_path).convert("RGB")
+    img = to_model_input(Image.open(image_path).convert("RGB"))
     x = tfm(img).unsqueeze(0).to(device)
 
     with torch.no_grad():

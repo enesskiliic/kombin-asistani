@@ -8,3 +8,6 @@ pillow>=10
 httpx>=0.27
 pydantic[email]>=2.7
 pytest>=8
+
+# Model ve Gemini (app/services/classifier.py, recommender.py ml/ klasörünü kullanır)
+-r ../ml/requirements.txt

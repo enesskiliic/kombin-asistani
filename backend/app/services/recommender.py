@@ -74,6 +74,7 @@ def recommend_with_gemini(items: list[dict], prefs: dict, history: list[dict], c
         event=context["event"],
         style_prefs=prefs.get("style_prefs") or [],
         color_prefs=prefs.get("color_prefs") or [],
+        history=history,
     )
 
     if not isinstance(ml_result, dict) or "outfits" not in ml_result:
