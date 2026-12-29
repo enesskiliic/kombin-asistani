@@ -66,7 +66,7 @@ def recommend_with_gemini(items: list[dict], prefs: dict, history: list[dict], c
     weather = {
         "temperature": context["temperature"],
         "precipitation": context["precipitation"],
-        "condition": "yağışlı" if context["precipitation"] else "açık",
+        "condition": context.get("condition") or ("yağışlı" if context["precipitation"] else "açık"),
     }
     ml_result = _ml_recommend_outfits(
         clothes=items,
